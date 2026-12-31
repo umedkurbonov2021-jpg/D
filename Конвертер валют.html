@@ -1,0 +1,83 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Конвертер валют</title>
+<meta name="claude:search" content="Конвертер валют с крупной экранной клавиатурой-калькулятором. Можно менять и добавлять валюты и задавать свой курс.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);--bg:#2b2d2a;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:#eef3fb;font:18px Roboto,system-ui,sans-serif;max-width:480px;margin:auto}
+.row{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#b7ccd8}
+.row.on{background:#41464c}
+select{background:none;border:0;color:#fff;font:500 22px inherit;width:118px;text-shadow:0 0 3px #0008}
+option{background:#333}
+button{font:inherit;color:#fff;border:0;cursor:pointer}
+.val{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;text-align:right;background:#353535;border-radius:8px;padding:12px;font-size:30px}
+.on .val{background:#8fc8de}
+.x{background:none;font-size:28px;color:#fff;text-shadow:0 0 3px #0008}
+#add{display:block;width:100%;padding:10px;background:#56636d}
+#pad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:16px}
+#pad button{background:#aca999;border-radius:10px;font-size:34px;min-height:64px;box-shadow:0 3px #0006}
+#pad .c{background:#da8780}#pad .r{background:#a3abc0}
+.ops{grid-row:span 2;display:grid;grid-template-columns:1fr 1fr;background:#f2a35c;border-radius:10px;overflow:hidden}
+#pad .ops button{background:none;box-shadow:none}
+nav{display:flex;gap:10px;padding:10px}
+nav button{flex:1;padding:14px;border-radius:18px;background:none;color:#bbb}
+nav .on{background:#1f3440;color:#8fc4ee}
+</style></head><body>
+<div id="list"></div><button id="add">+ Добавить валюту</button>
+<div id="pad"></div>
+<nav><button id="t0">⇄<br>Конвертер</button><button id="t1">✎<br>Мой курс</button></nav>
+<script>
+const flag={RUB:'🇷🇺',USD:'🇺🇸',SAR:'🇸🇦',ARS:'🇦🇷',EUR:'🇪🇺',GBP:'🇬🇧',KZT:'🇰🇿',UZS:'🇺🇿',TRY:'🇹🇷',AED:'🇦🇪',CNY:'🇨🇳',EGP:'🇪🇬',TJS:'🇹🇯',KGS:'🇰🇬'};
+let rates={USD:1,RUB:82.601,SAR:3.75,ARS:1628.81},mine={},list=['RUB','USD','SAR','ARS'],act='USD',expr='1',custom=false,fresh=true;
+const $=i=>document.getElementById(i);
+try{const s=JSON.parse(localStorage.getItem('conv'));if(s){mine=s.mine||{};list=s.list||list;if(!list.includes(act))act=list[0]}}catch(e){}
+const save=()=>{try{localStorage.setItem('conv',JSON.stringify({mine,list}))}catch(e){}};
+const rate=c=>mine[c]||rates[c];
+const fmt=n=>isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:n&&Math.abs(n)<1?6:2}):'—';
+function calc(s){
+ const t=s.replace(/,/g,'.').match(/\d*\.?\d+\.?|[+−×÷]/g)||[];
+ const sum=[+t[0]||0];
+ for(let i=1;i+1<t.length;i+=2){const o=t[i],n=+t[i+1];
+  if(o=='×')sum.push(sum.pop()*n);else if(o=='÷')sum.push(sum.pop()/n);else sum.push(o=='−'?-n:n)}
+ return sum.reduce((a,b)=>a+b,0)}
+function draw(){
+ const v=calc(expr),usd=v/rate(act);
+ $('list').innerHTML='';
+ list.filter(c=>!custom||c!='USD').forEach(c=>{
+  const d=document.createElement('div');d.className='row'+(c==act?' on':'');
+  const codes=Object.keys(rates).filter(k=>k==c||!list.includes(k));
+  d.innerHTML=`<select>${codes.map(k=>`<option value="${k}" ${k==c?'selected':''}>${flag[k]||''} ${k}</option>`).join('')}</select><div class="val" tabindex="0">${c==act?expr:fmt(custom?rate(c):usd*rate(c))}</div><button class="x" aria-label="Убрать">×</button>`;
+  d.querySelector('select').onchange=e=>{const n=e.target.value;list[list.indexOf(c)]=n;if(act==c)act=n;save();draw()};
+  const pick=()=>{act=c;expr=String(+(custom?rate(c):usd*rate(c)).toFixed(4)).replace('.',',');fresh=true;draw()};
+  d.querySelector('.val').onclick=pick;
+  d.querySelector('.val').onkeydown=e=>{if(e.key=='Enter')pick()};
+  d.querySelector('.x').onclick=()=>{if(list.length<3)return;list=list.filter(k=>k!=c);if(act==c){act=list[0];expr='1';fresh=true}save();draw()};
+  $('list').append(d)});
+ $('add').hidden=Object.keys(rates).every(k=>list.includes(k));
+ $('t0').className=custom?'':'on';$('t1').className=custom?'on':'';
+}
+function press(k){
+ if(k=='⟳'){load();return}
+ if(k=='C'){expr='0';if(custom)delete mine[act]}
+ else if(k=='⌫')expr=expr.slice(0,-1)||'0';
+ else if('+−×÷'.includes(k))expr=expr.replace(/[+−×÷,]$/,'')+k;
+ else if(k==','){if(fresh)expr='0,';else if(!/,\d*$/.test(expr))expr+=','}
+ else expr=fresh||expr=='0'?k:expr+k;
+ fresh=false;
+ if(custom){const v=calc(expr);if(v>0)mine[act]=v;save()}
+ draw()}
+const key=(k,c,label)=>{const b=document.createElement('button');b.textContent=k;b.className=c||'';b.onclick=()=>press(k);if(label)b.ariaLabel=label;return b};
+const ops=document.createElement('div');ops.className='ops';ops.append(...['+','−','×','÷'].map(k=>key(k)));
+$('pad').append(key('C','c'),key('7'),key('8'),key('9'),key('⟳','r','Обновить курс'),key('4'),key('5'),key('6'),ops,key('1'),key('2'),key('3'),key('0'),key(','),key('⌫'));
+onkeydown=e=>{const k={'-':'−','*':'×','/':'÷','.':',',Backspace:'⌫',Escape:'C'}[e.key]||e.key;if(/^[\d+,−×÷⌫C]$/.test(k)){e.preventDefault();press(k)}};
+$('add').onclick=()=>{const c=Object.keys(rates).find(k=>!list.includes(k));if(c){list.push(c);save();draw()}};
+function tab(c){custom=c;act=c?list.find(k=>k!='USD'):list.includes('USD')?'USD':list[0];expr=c?String(rate(act)).replace('.',','):'1';fresh=true;draw()}
+$('t0').onclick=()=>tab(false);$('t1').onclick=()=>tab(true);
+async function load(){
+ try{const j=await(await fetch('https://open.er-api.com/v6/latest/USD')).json();
+  if(j.result!='success')return;
+  Object.keys(flag).forEach(k=>{if(j.rates[k])rates[k]=j.rates[k]});
+  draw()}catch(e){}}
+list=list.filter(c=>flag[c]);draw();load();
+</script></body></html>
